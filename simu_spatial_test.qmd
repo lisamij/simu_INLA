@@ -456,7 +456,7 @@ p5 <- ggplot(data=int_results,aes(x=true,y=mean, color = value))+
   ggtitle("c",subtitle="Overall occupancy estimation")+
   theme_bw()
 
-p6 <- ggplot(data = int_results %>% dplyr::filter(true <= 1 & true >= 0, aes(x = true , y = mean-true, color = value))+
+p6 <- ggplot(data = int_results %>% dplyr::filter(true <= 1 & true >= 0), aes(x = true , y = mean-true, color = value))+
   geom_pointrange(aes(ymin=lwr-true,ymax=upr-true),alpha=0.5)+
   geom_hline(yintercept = 0, color = "red")+
   ylab("Error on occupancy probability")+
