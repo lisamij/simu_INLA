@@ -44,7 +44,6 @@ invisible(lapply(pck, require, character.only = TRUE))
 # Using latest release of INLA for occupancy functions for INLA
 project_folder = here::here()
 inla.setOption(inla.call= paste0(project_folder, INLA_PATH))
-seed = 42
 ```
 
 **Context**
@@ -141,7 +140,7 @@ for (dt in 1:n_dataset){
                                                   log(sigma_m)))
     # Simulate the spatial field
 
-    sim_field = inla.qsample(n = 1, Q = Q, seed = seed)
+    sim_field = inla.qsample(n = 1, Q = Q)
 
     # get the values to the real points
     omega <- (A_sp %*% sim_field)[,1]
@@ -249,7 +248,7 @@ We also have a function to analyse the datasets, in which we vary the model acco
 
 ```{r}
 # Different values for occupancy intercept 
-ptab=expand.grid(psi_vector=seq(-4, 4, 0.5),trend=c(-0.5,0, 0.5))
+ptab=expand.grid(psi_vector=seq(-4, -3, 1),trend=c(-0.5,0))
 
 # Generate three datasets per value 
 list_dataset <- purrr::map2(ptab$psi_vector,ptab$trend,simulate_datasets,
@@ -434,7 +433,7 @@ p3 = ggplot(data = int_results, aes(x = true, y = mean-true, color = value))+
   ggtitle("d",subtitle="Error on occupancy probability")+
   theme_bw()
 
-p4 <- ggplot(data=int_results,aes(x=true,y=mean, color = value))+
+p4 <- ggplot(data=int_results %>% dplyr::filter(true <= 1 & true >= 0),aes(x=true,y=mean, color = value))+
   geom_pointrange(aes(ymin=lwr,ymax=upr),alpha=0.7)+
   geom_point(aes(y=true),color="red")+
   ylab("Average occupancy probability")+
@@ -457,7 +456,7 @@ p5 <- ggplot(data=int_results,aes(x=true,y=mean, color = value))+
   ggtitle("c",subtitle="Overall occupancy estimation")+
   theme_bw()
 
-p6 <- ggplot(data = int_results, aes(x = true, y = mean-true, color = value))+
+p6 <- ggplot(data = int_results %>% dplyr::filter(true <= 1 & true >= 0, aes(x = true , y = mean-true, color = value))+
   geom_pointrange(aes(ymin=lwr-true,ymax=upr-true),alpha=0.5)+
   geom_hline(yintercept = 0, color = "red")+
   ylab("Error on occupancy probability")+
