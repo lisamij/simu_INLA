@@ -55,15 +55,15 @@ We use the available vignettes (Belmont et al. 2024), but we identified a system
 
 We start by using the simplest occupancy model possible, where $z_{i,t}$ represents the presence of a species at year $t$ and site $i$.
 
-$z$ depends on the probability of occupancy $\psi_{i,t}$ through a Bernouilli law: $z_{i,t} = \mathcal{B}(\psi_{i,t})$. $\psi$ can depend on other variables through a logit link. Here we investigate several combinations of the following elements: a fixed intercept, a temporal trend and a spatial autocorrelation:
+$z$ depends on the probability of occupancy $\psi_{i,t}$ through a Bernoulli law: $z_{i,t} \sim \mathcal{B}(\psi_{i,t})$. $\psi$ can depend on other variables through a logit link. Here we investigate several combinations of the following elements: a fixed intercept, a temporal trend and a spatial autocorrelation:
 
 $$\text{logit}(\psi_{i,t}) = \alpha_{0} + \alpha_1 t +  \omega_i $$
 
-The second part of the model is the detection part. Our data are detection data, $y_{i,t,k} = \mathcal{B}(p_{i,t,k} \times z_{i,t})$
+Our data are what's commonly called presence/absence data, although it is actually detection and non-detection. To take this into account, the second part of the model concerns the detection part, and is similarly represented by a Bernoulli law, with the detection probability defined at the survey scale $k$, multiplied by the real presence of the species: $y_{i,t,k} \sim \mathcal{B}(p_{i,t,k} \times z_{i,t})$. To keep the model as simple as possible, we considered a constant detection probability.
 
 $p_{i,t,k} = \beta_0$
 
-Each year, a given proportion of sites are visited. and detection/non-detection data are generated for every visits of these sites. Here we fix it to 100% the proportion of visited sites for every year. When a site is visited in a given year we replicated visits 20 times per year.
+Each year, a given proportion of sites are visited. and detection/non-detection data are generated for every visits of these sites. Here we fix it to 100%, again to keep the simulations simple. We chose 20 visits per year, which should give the model enough information to identify the parameters.
 
 ```{r}
 # Define the parameters of the dataset
@@ -77,9 +77,9 @@ prob_p <- 0.2
 trend <- 0.5
 
 # Parameters of spatial field and mesh
-range <- 30
+range <- 30 # chosen as a third of the spatial domain
 sigma_m <- 1
-max_edge <- 6
+max_edge <- 6 # chosen based on literature recommendations
 ```
 
 We run our simulations on a simple spatial domain.
@@ -245,7 +245,7 @@ return(list_dataset)
 }
 ```
 
-We also have a function to analyse the datasets, in which we vary the model according to the type of data we simulated. Priors have been chosen according to recommendations by Belmont et al. 2024. 
+We also have a function to analyse the datasets, in which we vary the model according to the type of data we simulated. Priors have been chosen according to recommendations by Belmont et al. 2024.
 
 ```{r}
 # Different values for occupancy intercept 
@@ -391,7 +391,7 @@ return(results)
 }
 ```
 
-Now we can run the models on our datasets and plot the estimated and true parameters. True values are repotred with red dots. 
+Now we can run the models on our datasets and plot the estimated and true parameters. True values are repotred with red dots.
 
 ```{r}
 all_results <- lapply(unlist(list_dataset, recursive=FALSE), analyse_dataset_simple, max_edge = max_edge, range = range, sigma_m = sigma_m, prob_p = prob_p, locs = locs)
@@ -473,4 +473,3 @@ p3
 p5
 p6
 ```
-
