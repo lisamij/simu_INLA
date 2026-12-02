@@ -131,11 +131,11 @@ window.Quarto = {
 <p>We are using site-occupancy models to analyse large databases of occurences such as GBIF. We wanted to use the very nice implementation of spatial autocorrelation in INLA (Lindgren &amp; Rue 2015)</p>
 <p>We use the available vignettes (Belmont et al.&nbsp;2024), but we identified a systematic bias when modelling spatial autocorrelation: the estimated spatial field often has a non-null average (uncentered spatial field), which bias the estimate of the intercept. Although the sum of both remain well estimated, this might be a problem in some context. So we would like to advertise that potential problem.</p>
 <p>We start by using the simplest occupancy model possible, where <span class="math inline">\(z_{i,t}\)</span> represents the presence of a species at year <span class="math inline">\(t\)</span> and site <span class="math inline">\(i\)</span>.</p>
-<p><span class="math inline">\(z\)</span> depends on the probability of occupancy <span class="math inline">\(\psi_{i,t}\)</span> through a Bernouilli law: <span class="math inline">\(z_{i,t} = \mathcal{B}(\psi_{i,t})\)</span>. <span class="math inline">\(\psi\)</span> can depend on other variables through a logit link. Here we investigate several combinations of the following elements: a fixed intercept, a temporal trend and a spatial autocorrelation:</p>
+<p><span class="math inline">\(z\)</span> depends on the probability of occupancy <span class="math inline">\(\psi_{i,t}\)</span> through a Bernoulli law: <span class="math inline">\(z_{i,t} \sim \mathcal{B}(\psi_{i,t})\)</span>. <span class="math inline">\(\psi\)</span> can depend on other variables through a logit link. Here we investigate several combinations of the following elements: a fixed intercept, a temporal trend and a spatial autocorrelation:</p>
 <p><span class="math display">\[\text{logit}(\psi_{i,t}) = \alpha_{0} + \alpha_1 t +  \omega_i \]</span></p>
-<p>The second part of the model is the detection part. Our data are detection data, <span class="math inline">\(y_{i,t,k} = \mathcal{B}(p_{i,t,k} \times z_{i,t})\)</span></p>
+<p>Our data are what’s commonly called presence/absence data, although it is actually detection and non-detection. To take this into account, the second part of the model concerns the detection part, and is similarly represented by a Bernoulli law, with the detection probability defined at the survey scale <span class="math inline">\(k\)</span>, multiplied by the real presence of the species: <span class="math inline">\(y_{i,t,k} \sim \mathcal{B}(p_{i,t,k} \times z_{i,t})\)</span>. To keep the model as simple as possible, we considered a constant detection probability.</p>
 <p><span class="math inline">\(p_{i,t,k} = \beta_0\)</span></p>
-<p>Each year, a given proportion of sites are visited. and detection/non-detection data are generated for every visits of these sites. Here we fix it to 100% the proportion of visited sites for every year. When a site is visited in a given year we replicated visits 20 times per year.</p>
+<p>Each year, a given proportion of sites are visited. and detection/non-detection data are generated for every visits of these sites. Here we fix it to 100%, again to keep the simulations simple. We chose 20 visits per year, which should give the model enough information to identify the parameters.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Define the parameters of the dataset</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>n_years <span class="ot">&lt;-</span> <span class="dv">5</span></span>
@@ -148,9 +148,9 @@ window.Quarto = {
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>trend <span class="ot">&lt;-</span> <span class="fl">0.5</span></span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Parameters of spatial field and mesh</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>range <span class="ot">&lt;-</span> <span class="dv">30</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>range <span class="ot">&lt;-</span> <span class="dv">30</span> <span class="co"># chosen as a third of the spatial domain</span></span>
 <span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>sigma_m <span class="ot">&lt;-</span> <span class="dv">1</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>max_edge <span class="ot">&lt;-</span> <span class="dv">6</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>max_edge <span class="ot">&lt;-</span> <span class="dv">6</span> <span class="co"># chosen based on literature recommendations</span></span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </div>
 <p>We run our simulations on a simple spatial domain.</p>
 <div class="cell">
