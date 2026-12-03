@@ -68,12 +68,11 @@ Each year, a given proportion of sites are visited. and detection/non-detection 
 # Define the parameters of the dataset
 n_years <- 5
 n_visit <- 20
-n_dataset <- 2
+n_dataset <- 3
 
 # value of intercepts and coeff in the model
 prob_psi <- 0.3
 prob_p <- 0.2
-trend <- 0.5
 
 # Parameters of spatial field and mesh
 range <- 30 # chosen as a third of the spatial domain
@@ -106,7 +105,7 @@ We simulate datasets with the parameters fixed above. First, the occupancy is co
 
 ```{r}
 # Simulating datasets
-simulate_datasets <- function(n_sites, n_years, n_visit, max_edge, locs, range, sigma_m, prob_psi, prob_p, trend, n_dataset){
+simulate_datasets <- function(n_sites, n_years, n_visit, max_edge, locs, range, sigma_m, prob_psi, prob_p, n_dataset){
 # Empty list of dataset 
 
 list_dataset <- list()
@@ -147,16 +146,12 @@ for (dt in 1:n_dataset){
 
     omega_yearly <- cbind(data.table(omega), replicate(n_years -1,omega))
 
-    # Compute table of scale years for trends
-    years_effect <- array(rep(scale(as.numeric(years_list)), each = length(sites_list)),
-                      dim = c(length(sites_list), length(years_list)))
-
     # EMmpty matrix for z
     z <- matrix(nrow = 10000, ncol = n_years)
 
 
     # Occupancy probabilities
-    psi <- inla.link.logit(prob_psi + trend*years_effect + omega_yearly, inverse = T)
+    psi <- inla.link.logit(prob_psi + omega_yearly, inverse = T)
 
     # True occupancy state
     for (i in 1:n_years){
@@ -179,8 +174,7 @@ for (dt in 1:n_dataset){
     ##########################
 
     # Get into INLA format
-    # Need scale years as a vector
-    year <- as.vector(years_effect)
+
     # Prepar vector for INLA format 
     INLA_y <- c()
 
@@ -198,14 +192,12 @@ for (dt in 1:n_dataset){
               year_id = rep(years_list, each = n_sites),
               ID_grid = as.vector(rep(sites_list, n_years)),
               Int_z = 1,
-              year_scaled = year,
               x_grid = rep(locs[,1], n_years),
               y_grid = rep(locs[,2], n_years),
               spatialfield = NA,
               occupancy=unlist(c(inla.link.logit(psi,inverse=TRUE))),
               presence=as.vector(z),
               true_int = rep(prob_psi, n_years*n_sites),
-              trend = trend,
               idTime = NA)
       
     # Detection covariates 
@@ -248,10 +240,10 @@ We also have a function to analyse the datasets, in which we vary the model acco
 
 ```{r}
 # Different values for occupancy intercept 
-ptab=expand.grid(psi_vector=seq(-4, -3, 1),trend=c(-0.5,0))
+psi_vector <- seq(-4, 4, 0.25)
 
 # Generate three datasets per value 
-list_dataset <- purrr::map2(ptab$psi_vector,ptab$trend,simulate_datasets,
+list_dataset <- lapply(psi_vector, simulate_datasets,
                         n_sites = n_sites,
                           n_years = n_years,
                           n_visit = n_visit,
@@ -321,10 +313,10 @@ hyper.pc.prec <- list(prec = list(prior = "pc.prec",
 
 # defining the model formula 
 
-formula <- inla.mdata(Y,X) ~  -1 + Int_z + year_scaled + f(spatialfield, model=spde,A.local = A_sp_c) 
+formula <- inla.mdata(Y,X) ~  -1 + Int_z + f(spatialfield, model=spde,A.local = A_sp_c) 
 
 func = function(..., mesh_pred, data_pred){
-    res = (Int_z + year_scaled*data_pred$year_scaled +
+    res = (Int_z +
             (mesh_pred %*% spatialfield)[,1]
     )
       return(res)
@@ -351,8 +343,8 @@ DetEff <- model_spat$summary.hyperpar
 
 results_occ <- as.data.frame(OccEff)[, c(1,2,3, 5)] %>%
   rename(lwr = `0.025quant`, upr = `0.975quant`)
-results_occ$value=c("occ_int","trend")
-results_occ$true=c(true_int,unique(INLA_pred$trend))
+results_occ$value="occ_int"
+results_occ$true=true_int
 
 results_random <- as.data.frame(DetEff)[, c(1,2,3, 5)] %>%
   rename(lwr = `0.025quant`, upr = `0.975quant`)
@@ -381,8 +373,7 @@ results_pred = data.frame(mean = mean(vec1),
                 value = "pred_occ")
 
 results <- bind_rows(results_occ, results_random, results_pred) %>%
-  mutate(true_int = true_int,
-         true_trend = unique(INLA_pred$trend))
+  mutate(true_int = true_int)
 
 rm(model_spat, PostDist_newCov, PostDistSamples)
 
@@ -395,16 +386,22 @@ Now we can run the models on our datasets and plot the estimated and true parame
 ```{r}
 all_results <- lapply(unlist(list_dataset, recursive=FALSE), analyse_dataset_simple, max_edge = max_edge, range = range, sigma_m = sigma_m, prob_p = prob_p, locs = locs)
 
+```
+
+```{r}
 results <- bind_rows(all_results)
 
 parameters <- results %>%
-  dplyr::filter(value %in% c("occ_int", "trend", "det_int", "range", "sigma")) 
+  dplyr::filter(value %in% c("occ_int", "det_int", "range", "sigma")) 
 
 pred <- results %>%
   dplyr::filter(value == "pred_occ")
 
 int_results <- results %>%
   dplyr::filter(value %in% c("occ_int", "pred_occ"))
+
+int_results_small <- int_results %>%
+  dplyr::filter(true_int >= 0 & true_int <= 1)
 
 p1=ggplot(data=parameters,aes(x=true,y=mean))+
   geom_pointrange(aes(ymin=lwr,ymax=upr),alpha=0.7)+
@@ -433,42 +430,17 @@ p3 = ggplot(data = int_results, aes(x = true, y = mean-true, color = value))+
   ggtitle("d",subtitle="Error on occupancy probability")+
   theme_bw()
 
-p4 <- ggplot(data=int_results %>% dplyr::filter(true <= 1 & true >= 0),aes(x=true,y=mean, color = value))+
+p4 <- ggplot(data=int_results_small,aes(x=true,y=mean, color = value))+
   geom_pointrange(aes(ymin=lwr,ymax=upr),alpha=0.7)+
   geom_point(aes(y=true),color="red")+
   ylab("Average occupancy probability")+
     labs(color = "Estimate")+
   scale_color_discrete(labels = c("Intercept coefficient", "Mean probability on whole domain"))+
-  ylim(0,1)+
-  xlim(0,1)+
   ggtitle("c",subtitle="Overall occupancy estimation")+
   theme_bw()
 
-p5 <- ggplot(data=int_results,aes(x=true,y=mean, color = value))+
-  geom_pointrange(aes(ymin=lwr,ymax=upr),alpha=0.7)+
-  geom_point(aes(y=true),color="red")+
-  ylab("Average occupancy probability")+
-    labs(color = "Estimate")+
-  scale_color_discrete(labels = c("Intercept coefficient", "Mean probability on whole domain"))+
-  ylim(0,1)+
-  xlim(0,1)+
-    facet_wrap(factor(true_trend, labels = paste("Trend:", unique(int_results$true_trend))) ~.)+
-  ggtitle("c",subtitle="Overall occupancy estimation")+
-  theme_bw()
-
-p6 <- ggplot(data = int_results %>% dplyr::filter(true <= 1 & true >= 0), aes(x = true , y = mean-true, color = value))+
-  geom_pointrange(aes(ymin=lwr-true,ymax=upr-true),alpha=0.5)+
-  geom_hline(yintercept = 0, color = "red")+
-  ylab("Error on occupancy probability")+
-  labs(color = "Estimate")+
-  scale_color_discrete(labels = c("Intercept coefficient", "Mean probability on whole domain"))+
-  facet_wrap(factor(true_trend, labels = paste("Trend:", unique(int_results$true_trend))) ~.)+
-  ggtitle("d",subtitle="Error on occupancy probability")+
-  theme_bw()
 p1
 p2
 p4
 p3
-p5
-p6
 ```
