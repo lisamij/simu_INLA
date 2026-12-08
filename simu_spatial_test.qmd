@@ -73,6 +73,7 @@ n_dataset <- 3
 # value of intercepts and coeff in the model
 prob_psi <- 0.3
 prob_p <- 0.2
+prop_visit <- 0.4
 
 # Parameters of spatial field and mesh
 range <- 30 # chosen as a third of the spatial domain
@@ -105,7 +106,7 @@ We simulate datasets with the parameters fixed above. First, the occupancy is co
 
 ```{r}
 # Simulating datasets
-simulate_datasets <- function(n_sites, n_years, n_visit, max_edge, locs, range, sigma_m, prob_psi, prob_p, n_dataset){
+simulate_datasets <- function(n_sites, n_years, n_visit, prop_visit, max_edge, locs, range, sigma_m, prob_psi, prob_p, n_dataset){
 # Empty list of dataset 
 
 list_dataset <- list()
@@ -115,6 +116,46 @@ for (dt in 1:n_dataset){
     sites_list <- 1:n_sites # Spatial 
     years_list <- 1:n_years # Temporal primary 
     visit_list <- 1:n_visit # Temporal secondary 
+    n_visited <- n_sites*prop_visit
+
+    # Create the visits and sampling effort
+    total_sampling <- tibble()
+
+    for (i in 1:n_years){
+      sampled_year <- sample(sites_list, size=n_visited, replace=FALSE)
+      effort <- 1 
+      effort_formatted <- tibble(site_id = rep(sampled_year, each = n_visit),
+                                year = rep(years_list[i], n_visited*n_visit),
+                                visit = rep(visit_list, n_visited),
+                                n_sp = effort)
+
+      total_sampling <- bind_rows(total_sampling, effort_formatted)
+    }
+
+        # Create the full combinations (empty frame)
+    sampling_frame <- setDT(expand.grid(
+    site_id = sites_list,
+    year    = years_list,
+    visit   = visit_list))
+
+    sampling_f <-  merge(sampling_frame,total_sampling, by = c("site_id", "year", "visit"),all=TRUE) 
+
+    sampling_f <- sampling_f %>%
+      arrange(visit, year, site_id)
+
+    # Put in right format [sites, years, visits]
+    effort_effect <- array(
+      sampling_f$n_sp,
+      dim = c(length(sites_list), length(years_list), length(visit_list)),
+      dimnames = list(
+        site  = sites_list,
+        year  = years_list,
+        visit = visit_list
+      )
+)
+
+
+
 
     # Create the autocorrelated field 
     # Create the mesh 
@@ -159,15 +200,16 @@ for (dt in 1:n_dataset){
         }
 
     
-    # Detection probabilities and observed occurrences
+   # Detection probabilities and observed occurrences
     # Create empty matrix to store the results
     y <- array(NA,dim = c(n_sites, n_years, n_visit)) 
       
     # loop over visits
     for (i in 1:n_years){
         for(j in 1:n_visit){
-              prob <- plogis(prob_p)*z[,i]
-              y[,i,j] <- rbinom(n = n_sites,size = 1,prob = prob)
+            sites_visited <- which(!is.na(effort_effect[,i,j]))
+            prob <- plogis(prob_p)*z[sites_visited, i]
+            y[sites_visited,i,j] <- rbinom(n = n_visited,size = 1,prob = prob)
         } 
     }
 
@@ -198,6 +240,7 @@ for (dt in 1:n_dataset){
               occupancy=unlist(c(inla.link.logit(psi,inverse=TRUE))),
               presence=as.vector(z),
               true_int = rep(prob_psi, n_years*n_sites),
+              visits = rep(prop_visit, n_years*n_sites),
               idTime = NA)
       
     # Detection covariates 
@@ -240,12 +283,13 @@ We also have a function to analyse the datasets, in which we vary the model acco
 
 ```{r}
 # Different values for occupancy intercept 
-psi_vector <- seq(-4, 4, 0.25)
+prop_vector <- seq(0.1, 1, 0.1)
 
 # Generate three datasets per value 
-list_dataset <- lapply(psi_vector, simulate_datasets,
+list_dataset <- lapply(prop_vector, simulate_datasets,
                         n_sites = n_sites,
                           n_years = n_years,
+                          prob_psi = prob_psi,
                           n_visit = n_visit,
                           range = range,
                           sigma_m = sigma_m,
@@ -286,6 +330,7 @@ INLA_data <- list_of_data[[1]]
 INLA_pred <- list_of_data[[2]]
 # keep true value
 true_int <- unique(INLA_data$true_int)
+prop_visit <- unique(INLA_data$visits)
 
 # Create a mesh for the analysis and spde
 mesh <- fm_mesh_2d_inla(loc.domain=locs,
@@ -373,7 +418,8 @@ results_pred = data.frame(mean = mean(vec1),
                 value = "pred_occ")
 
 results <- bind_rows(results_occ, results_random, results_pred) %>%
-  mutate(true_int = true_int)
+  mutate(true_int = true_int,
+         visits = prop_visit)
 
 rm(model_spat, PostDist_newCov, PostDistSamples)
 
@@ -384,6 +430,9 @@ return(results)
 Now we can run the models on our datasets and plot the estimated and true parameters. True values are repotred with red dots.
 
 ```{r}
+
+list_unlisted <- unlist(list_dataset, recursive = FALSE)
+
 all_results <- lapply(unlist(list_dataset, recursive=FALSE), analyse_dataset_simple, max_edge = max_edge, range = range, sigma_m = sigma_m, prob_p = prob_p, locs = locs)
 
 ```
@@ -417,6 +466,7 @@ p2=ggplot(data=int_results,aes(x=true,y=mean, color = value))+
   geom_pointrange(aes(ymin=lwr,ymax=upr),alpha=0.7)+
   geom_point(aes(y=true),color="red")+
   ylab("Average occupancy probability")+
+  facet_wrap(~factor(visits))+
   ggtitle("b",subtitle="Overall occupancy estimation")+
   theme_bw()
 
@@ -427,20 +477,23 @@ p3 = ggplot(data = int_results, aes(x = true, y = mean-true, color = value))+
   ylab("Error on occupancy probability")+
   labs(color = "Estimate")+
   scale_color_discrete(labels = c("Intercept coefficient", "Mean probability on whole domain"))+
+    facet_wrap(~factor(visits))+
   ggtitle("d",subtitle="Error on occupancy probability")+
   theme_bw()
 
-p4 <- ggplot(data=int_results_small,aes(x=true,y=mean, color = value))+
-  geom_pointrange(aes(ymin=lwr,ymax=upr),alpha=0.7)+
-  geom_point(aes(y=true),color="red")+
-  ylab("Average occupancy probability")+
-    labs(color = "Estimate")+
+p4 = ggplot(data = int_results, aes(x = visits, y = mean-true, color = value))+
+  geom_pointrange(aes(ymin=lwr-true,ymax=upr-true),alpha=0.5)+
+  geom_hline(yintercept = 0, color = "red")+
+  ylab("Error on occupancy probability")+
+  labs(color = "Estimate")+
   scale_color_discrete(labels = c("Intercept coefficient", "Mean probability on whole domain"))+
-  ggtitle("c",subtitle="Overall occupancy estimation")+
+  ggtitle("d",subtitle="Error on occupancy probability related to proportion of sites visited")+
   theme_bw()
+
+
 
 p1
 p2
-p4
 p3
+p4
 ```
