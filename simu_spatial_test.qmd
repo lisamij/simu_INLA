@@ -298,24 +298,30 @@ list_dataset <- lapply(prop_vector, simulate_datasets,
                           prob_p = prob_p,
                           n_dataset = n_dataset)
 
+list_unlisted <- unlist(list_dataset, recursive = FALSE)
 #exemple
-tab=list_dataset[[3]][[1]][[2]]
+tab_1 <- data.frame(list_unlisted[[1]][[1]])
+tab_2 <- data.frame(list_unlisted[[15]][[1]])
+tab_3 <- data.frame(list_unlisted[[27]][[1]])
 
-pl1=ggplot(data=tab,aes(x=x_grid,y=y_grid,fill=occupancy))+
+pl1=ggplot(data=tab_1,aes(x=x_grid,y=y_grid))+
   geom_tile()+facet_wrap(~year_id,ncol=5)+
-  scale_fill_viridis()+theme_bw()+
+  theme_bw()+
   theme(panel.grid=element_blank())+
   coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
 
-pl2=ggplot(data=tab,aes(x=x_grid,y=y_grid,fill=as.factor(presence)))+
+pl2=ggplot(data=tab_2,aes(x=x_grid,y=y_grid))+
   geom_tile()+facet_wrap(~year_id,ncol=5)+
-  scale_fill_viridis(discrete=TRUE)+theme_bw()+
+  theme_bw()+
   theme(panel.grid=element_blank())+
-  coord_fixed(ratio=1,expand=FALSE)+
-  xlab("Longitude")+ylab("Latitude")+
-  labs(fill="Presence")
+  coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
 
-cowplot::plot_grid(pl1,pl2,ncol=1,align="hv")
+pl3=ggplot(data=tab_3,aes(x=x_grid,y=y_grid))+
+  geom_tile()+facet_wrap(~year_id,ncol=5)+
+  theme_bw()+
+  theme(panel.grid=element_blank())+
+  coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
+cowplot::plot_grid(pl1,pl2,pl3,ncol=1,align="hv")
 
 ```
 
@@ -430,8 +436,6 @@ return(results)
 Now we can run the models on our datasets and plot the estimated and true parameters. True values are repotred with red dots.
 
 ```{r}
-
-list_unlisted <- unlist(list_dataset, recursive = FALSE)
 
 all_results <- lapply(unlist(list_dataset, recursive=FALSE), analyse_dataset_simple, max_edge = max_edge, range = range, sigma_m = sigma_m, prob_p = prob_p, locs = locs)
 
