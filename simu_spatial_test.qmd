@@ -62,13 +62,14 @@ Our data are what's commonly called presence/absence data, although it is actual
 
 $p_{i,t,k} = \beta_0$
 
-Each year, a given proportion of sites are visited. and detection/non-detection data are generated for every visits of these sites. Here we fix it to 100%, again to keep the simulations simple. We chose 20 visits per year, which should give the model enough information to identify the parameters.
+Each year, a given proportion of sites are visited and detection/non-detection data are generated for every visits of these sites. Here we vary this proportion, and we add a variation parameter with the visits. There are 20 visits per year, and the probability of visit is higher during the middle of the year. 
+
 
 ```{r}
 # Define the parameters of the dataset
 n_years <- 5
 n_visit <- 20
-n_dataset <- 3
+n_dataset <- 2
 
 # value of intercepts and coeff in the model
 prob_psi <- 0.3
@@ -119,20 +120,28 @@ for (dt in 1:n_dataset){
     n_visited <- n_sites*prop_visit
 
     # Create the visits and sampling effort
+    
     total_sampling <- tibble()
 
-    for (i in 1:n_years){
-      sampled_year <- sample(sites_list, size=n_visited, replace=FALSE)
-      effort <- 1 
-      effort_formatted <- tibble(site_id = rep(sampled_year, each = n_visit),
-                                year = rep(years_list[i], n_visited*n_visit),
-                                visit = rep(visit_list, n_visited),
-                                n_sp = effort)
+    visit_list_scaled <- scale(visit_list)[,1]
 
-      total_sampling <- bind_rows(total_sampling, effort_formatted)
-    }
+    prob_visit <- dnorm(visit_list_scaled, 0, 0.4)
 
-        # Create the full combinations (empty frame)
+    # First we select a percentage of sites that are visited for the total years
+
+    sampled <- data.table(
+        year_idx = rep(seq_len(n_years), each = n_visited),
+        site_id  = as.vector(rep(sample(sites_list, size = n_visited, replace = FALSE), n_years))
+      )
+
+    sampled[, year := years_list[year_idx]][, year_idx := NULL]
+
+    # Then for each visit we chose if it's visited or not with a gaussian proba
+    total_sampling <- sampled[rep(seq_len(.N), each = n_visit)]
+    total_sampling[, visit := rep_len(visit_list, .N)]
+    total_sampling[, visited := rbinom(.N, size = 1, prob = prob_visit)]
+
+    # Create the full combinations (empty frame)
     sampling_frame <- setDT(expand.grid(
     site_id = sites_list,
     year    = years_list,
@@ -143,19 +152,17 @@ for (dt in 1:n_dataset){
     sampling_f <- sampling_f %>%
       arrange(visit, year, site_id)
 
+
     # Put in right format [sites, years, visits]
     effort_effect <- array(
-      sampling_f$n_sp,
+      sampling_f$visited,
       dim = c(length(sites_list), length(years_list), length(visit_list)),
       dimnames = list(
         site  = sites_list,
         year  = years_list,
         visit = visit_list
       )
-)
-
-
-
+    )
 
     # Create the autocorrelated field 
     # Create the mesh 
@@ -199,20 +206,15 @@ for (dt in 1:n_dataset){
             z[,i] <- rbinom(n_sites, size = 1, prob = psi[,i])
         }
 
-    
-   # Detection probabilities and observed occurrences
-    # Create empty matrix to store the results
-    y <- array(NA,dim = c(n_sites, n_years, n_visit)) 
-      
-    # loop over visits
-    for (i in 1:n_years){
-        for(j in 1:n_visit){
-            sites_visited <- which(!is.na(effort_effect[,i,j]))
-            prob <- plogis(prob_p)*z[sites_visited, i]
-            y[sites_visited,i,j] <- rbinom(n = n_visited,size = 1,prob = prob)
-        } 
-    }
+    # Detection probabilities and observed occurrences
+    sampling_f[, z := rep(as.vector(z), n_visit)]
 
+    # Only draw where the site was visited
+    sampling_f[visited == 1, y := rbinom(.N, size = 1, prob = plogis(prob_p) * z)]
+
+    # Back to an array
+    y <- array(sampling_f$y, dim = c(n_sites, n_years, n_visit))
+  
     ##########################
 
     # Get into INLA format
@@ -283,7 +285,7 @@ We also have a function to analyse the datasets, in which we vary the model acco
 
 ```{r}
 # Different values for occupancy intercept 
-prop_vector <- seq(0.1, 1, 0.1)
+prop_vector <- seq(0.01, 1, 0.1)
 
 # Generate three datasets per value 
 list_dataset <- lapply(prop_vector, simulate_datasets,
@@ -301,8 +303,18 @@ list_dataset <- lapply(prop_vector, simulate_datasets,
 list_unlisted <- unlist(list_dataset, recursive = FALSE)
 #exemple
 tab_1 <- data.frame(list_unlisted[[1]][[1]])
-tab_2 <- data.frame(list_unlisted[[15]][[1]])
-tab_3 <- data.frame(list_unlisted[[27]][[1]])
+tab_2 <- data.frame(list_unlisted[[4]][[1]])
+tab_3 <- data.frame(list_unlisted[[8]][[1]])
+
+tab=list_unlisted[[3]][[2]]
+
+pl=ggplot(data=tab,aes(x=x_grid,y=y_grid,fill=occupancy))+
+  geom_tile()+facet_wrap(~year_id,ncol=5)+
+  scale_fill_viridis()+theme_bw()+
+  theme(panel.grid=element_blank())+
+  coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
+
+pl
 
 pl1=ggplot(data=tab_1,aes(x=x_grid,y=y_grid))+
   geom_tile()+facet_wrap(~year_id,ncol=5)+
@@ -322,6 +334,41 @@ pl3=ggplot(data=tab_3,aes(x=x_grid,y=y_grid))+
   theme(panel.grid=element_blank())+
   coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
 cowplot::plot_grid(pl1,pl2,pl3,ncol=1,align="hv")
+
+# Look at the phenology
+
+tab_2 <- setDT(tab_2) %>% .[year_id == 2]
+
+cols <- paste0("Y.", 1:20)
+
+phenology <- tab_2[, .SD, .SDcols = c(12:31, 4, 5)] %>%
+  pivot_longer(cols = cols,  names_to = "visit", values_to = "presence")
+
+
+pl5=ggplot(data=phenology,aes(x=x_grid,y=y_grid, fill = factor(presence)))+
+  geom_tile()+facet_wrap(~factor(visit, cols),ncol=5)+
+  theme_bw()+
+  theme(panel.grid=element_blank())+
+  coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
+
+pl5
+
+phenology_sum <- tab_2[, .SD, .SDcols = c(12:31)] 
+
+nb_detection <- colSums(phenology_sum, na.rm = TRUE)
+
+nb_visits <- colSums(!is.na(phenology_sum))
+
+plot_pheno <- tibble(visit = 1:20, nb_detection = nb_detection, nb_visits = nb_visits)
+
+
+pl4=ggplot(data=plot_pheno,aes(x=visit))+
+  geom_point(aes(y = nb_detection), color = "purple")+
+    geom_point(aes(y = nb_visits), color = "red")+
+  theme_bw()+
+  theme(panel.grid=element_blank())
+
+pl4
 
 ```
 
@@ -413,9 +460,25 @@ PostDist_newCov <- inla.posterior.sample.eval(func, PostDistSamples,
                                                 HyperParam.summary = DetEff,
                                                 Bern.trial = F, parallel.configs = FALSE)
 
-# Get the mean
-vec1=apply(PostDist_newCov,2,mean)
 
+# get on prob scale
+PostDist_newCov_inv <- inla.link.logit(PostDist_newCov, inverse = T)
+  
+mean_post <- rowMeans2(PostDist_newCov)
+sd_post <- rowSds(PostDist_newCov)
+mean_inv <- rowMeans2(PostDist_newCov_inv)
+ci_inv <- rowQuantiles(PostDist_newCov_inv, probs = c(0.025, 0.975))
+lci_invLogit = ci_inv[,1]
+uci_invLogit = ci_inv[,2]   
+  
+pred_done <- cbind(mean_post, sd_post, mean_inv, lci_invLogit, uci_invLogit)
+  
+Pred_data_plot <- cbind(INLA_pred[,c("ID_grid","year_id","x_grid","y_grid")],
+                            pred_done)
+
+# Get the mean spatial
+vec1=apply(PostDist_newCov,2,mean)
+  
 results_pred = data.frame(mean = mean(vec1),
                 sd = sd(vec1),
                 lwr= quantile(vec1,prob=0.025),
@@ -427,9 +490,13 @@ results <- bind_rows(results_occ, results_random, results_pred) %>%
   mutate(true_int = true_int,
          visits = prop_visit)
 
+
+list_results <- list(results, Pred_data_plot)
+
+return(list_results)
+
 rm(model_spat, PostDist_newCov, PostDistSamples)
 
-return(results)
 }
 ```
 
@@ -442,7 +509,7 @@ all_results <- lapply(unlist(list_dataset, recursive=FALSE), analyse_dataset_sim
 ```
 
 ```{r}
-results <- bind_rows(all_results)
+results  <- bind_rows(map(all_results, 1))
 
 parameters <- results %>%
   dplyr::filter(value %in% c("occ_int", "det_int", "range", "sigma")) 
@@ -500,4 +567,25 @@ p1
 p2
 p3
 p4
+```
+
+
+```{r}
+plot_example <- all_results[[3]][[2]]
+
+pl1=ggplot(data=tab,aes(x=x_grid,y=y_grid,fill=occupancy))+
+  geom_tile()+facet_wrap(~year_id,ncol=5)+
+  scale_fill_viridis()+theme_bw()+
+  theme(panel.grid=element_blank())+
+  coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
+
+
+pl2=ggplot(data=plot_example,aes(x=x_grid,y=y_grid,fill=mean_inv))+
+  geom_tile()+facet_wrap(~year_id,ncol=5)+
+  scale_fill_viridis()+theme_bw()+
+  theme(panel.grid=element_blank())+
+  coord_fixed(ratio=1,expand=FALSE)+xlab("Longitude")+ylab("Latitude")
+
+cowplot::plot_grid(pl1,pl2,ncol=1,align="hv")
+
 ```
