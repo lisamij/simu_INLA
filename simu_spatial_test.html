@@ -200,11 +200,11 @@ window.Quarto = {
 <span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    prob_visit <span class="ot">&lt;-</span> <span class="fu">dnorm</span>(visit_list_scaled, <span class="dv">0</span>, <span class="fl">0.4</span>)</span>
 <span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="co"># First we select a percentage of sites that can be visited each year </span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a>    <span class="co"># First we select a percentage of sites that are visited for the total years</span></span>
 <span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>    sampled <span class="ot">&lt;-</span> <span class="fu">data.table</span>(</span>
 <span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>        <span class="at">year_idx =</span> <span class="fu">rep</span>(<span class="fu">seq_len</span>(n_years), <span class="at">each =</span> n_visited),</span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>        <span class="at">site_id  =</span> <span class="fu">as.vector</span>(<span class="fu">replicate</span>(n_years, <span class="fu">sample</span>(sites_list, <span class="at">size =</span> n_visited, <span class="at">replace =</span> <span class="cn">FALSE</span>)))</span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>        <span class="at">site_id  =</span> <span class="fu">as.vector</span>(<span class="fu">rep</span>(<span class="fu">sample</span>(sites_list, <span class="at">size =</span> n_visited, <span class="at">replace =</span> <span class="cn">FALSE</span>), n_years))</span>
 <span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>      )</span>
 <span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>    sampled[, year <span class="sc">:</span><span class="er">=</span> years_list[year_idx]][, year_idx <span class="sc">:</span><span class="er">=</span> <span class="cn">NULL</span>]</span>
